@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 15
     steps:
       # Default branch only (pull_request_target checks out the BASE branch, never the PR head).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
       - uses: actions/setup-node@v4
