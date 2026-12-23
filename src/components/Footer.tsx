@@ -82,9 +82,8 @@ const Footer: React.FC<FooterProps> = ({ variant = 'simple', onPrivacyClick, onT
         <div className="space-y-4">
             <h3 className={`font-bold text-sm uppercase tracking-wider ${colors.primaryText}`}>Explore</h3>
             <ul className={`space-y-2 text-sm ${colors.secondaryText}`}>
-                <li><a href="#" className="hover:text-accent">Features</a></li>
-                <li><a href="#" className="hover:text-accent">Smart Search</a></li>
-                <li><a href="#" className="hover:text-accent">AI Assistance</a></li>
+                <li><a href="#features" className="hover:text-accent">Features</a></li>
+                <li><a href="#themes" className="hover:text-accent">Themes</a></li>
                 {telegramLink && (
                     <li><a href={telegramLink} target="_blank" rel="noopener noreferrer" className="hover:text-accent">Telegram Bot (@{telegramName})</a></li>
                 )}
