@@ -61,24 +61,28 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
   const restoreInputRef = useRef<HTMLInputElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
 
+  const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
+  const notify = (text: string, kind: 'error' | 'success' = 'error') => setNotice({ text, kind });
+
   const handleSave = async () => {
     const nameChanged = name.trim() !== (user.name || '');
     const themeChanged = themePreference !== (user.themePreference || 'auto');
     const passwordChanged = newPassword.length > 0;
 
     if (!nameChanged && !themeChanged && !passwordChanged) return;
+    setNotice(null);
 
     if (passwordChanged) {
       if (newPassword.length < 6) {
-        alert("Password must be at least 6 characters.");
+        notify("Password must be at least 6 characters.");
         return;
       }
       if (newPassword !== confirmPassword) {
-        alert("Passwords do not match.");
+        notify("Passwords do not match.");
         return;
       }
       if (!currentPassword) {
-        alert("Please enter your current password to save changes.");
+        notify("Please enter your current password to save changes.");
         return;
       }
     }
@@ -92,7 +96,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
         });
 
         if (signInError) {
-          alert("Current password is incorrect.");
+          notify("Current password is incorrect.");
           setIsSaving(false);
           return;
         }
@@ -101,7 +105,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
         setNewPassword('');
         setConfirmPassword('');
         setCurrentPassword('');
-        alert("Password updated successfully.");
+        notify("Password updated successfully.", 'success');
       }
 
       if (nameChanged || themeChanged) {
@@ -111,10 +115,11 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
         await onUpdateUser(updatedFields);
       }
 
-      onClose();
+      // Stay open after a password change so the confirmation can be read
+      if (!passwordChanged) onClose();
     } catch (error: any) {
       console.error("Failed to update profile", error);
-      alert("Failed to update profile: " + error.message);
+      notify("Failed to update profile: " + error.message);
     } finally {
       setIsSaving(false);
     }
@@ -136,9 +141,9 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
       await onUpdateUser({ avatarUrl: publicUrl });
     } catch (error: any) {
       if (error.message?.includes("bucket") || error.statusCode === '404') {
-        alert("Storage Bucket 'avatars' not found. Please create a Public bucket named 'avatars' in Supabase.");
+        notify("Storage Bucket 'avatars' not found. Please create a Public bucket named 'avatars' in Supabase.");
       } else {
-        alert("Error uploading avatar: " + (error.message || "Unknown error"));
+        notify("Error uploading avatar: " + (error.message || "Unknown error"));
       }
     } finally {
       setAvatarUploading(false);
@@ -152,7 +157,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
       // Notes live in IndexedDB (localStorage only holds pre-sync legacy data).
       const notes: any[] = await localDb.getLocalNotes(user.id);
       if (notes.length === 0) {
-        alert("No notes to export.");
+        notify("No notes to export.");
         setIsSaving(false);
         return;
       }
@@ -236,7 +241,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
 
     } catch (e) {
       console.error("Export failed", e);
-      alert("Failed to export notes to PDF.");
+      notify("Failed to export notes to PDF.");
     } finally {
       setIsSaving(false);
     }
@@ -247,7 +252,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
     try {
       const pkg = await createWorkspaceBackup(user.id);
       if (pkg.notes.length === 0) {
-        alert("No notes to back up yet.");
+        notify("No notes to back up yet.");
         return;
       }
       const blob = new Blob([JSON.stringify(pkg)], { type: 'application/json' });
@@ -261,7 +266,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
       URL.revokeObjectURL(url);
     } catch (e) {
       console.error("Backup failed", e);
-      alert("Failed to create the backup.");
+      notify("Failed to create the backup.");
     } finally {
       setIsSaving(false);
     }
@@ -277,7 +282,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
       const pkg = JSON.parse(await file.text());
       const validation = validateBackupPackage(pkg);
       if (!validation.valid) {
-        alert(['This file is not a valid NoteNirman backup.', ...validation.errors.slice(0, 3)].join('\n'));
+        notify(['This file is not a valid NoteNirman backup.', ...validation.errors.slice(0, 3)].join('\n'));
         return;
       }
       // Merge only: notes already on this device are kept, and never replaced by an older copy.
@@ -285,14 +290,14 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
       announceLocalChange(user.id);
       void processSyncQueue(user.id);
       if (!result.success) {
-        alert(['Restore failed.', ...result.errors.slice(0, 3)].join('\n'));
+        notify(['Restore failed.', ...result.errors.slice(0, 3)].join('\n'));
         return;
       }
       const skipped = result.warnings.filter(w => w.startsWith('Skipped')).length;
-      alert(`Restored ${result.restoredNotesCount} note(s).${skipped ? ` ${skipped} note(s) were skipped because the copy on this device is newer.` : ''}`);
+      notify(`Restored ${result.restoredNotesCount} note(s).${skipped ? ` ${skipped} note(s) were skipped because the copy on this device is newer.` : ''}`, 'success');
     } catch (err) {
       console.error("Restore failed", err);
-      alert("Could not read that file. Choose a NoteNirman backup you exported earlier.");
+      notify("Could not read that file. Choose a NoteNirman backup you exported earlier.");
     } finally {
       setIsSaving(false);
     }
@@ -320,10 +325,10 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
       }
       const failed = result.failedFiles.map(f => `${f.filename}: ${f.reason}`);
       const summary = `Imported ${result.importedNotes.length} of ${result.totalProcessed} file(s).`;
-      alert(failed.length ? [summary, '', ...failed.slice(0, 5)].join('\n') : summary);
+      notify(failed.length ? [summary, '', ...failed.slice(0, 5)].join('\n') : summary, failed.length ? 'error' : 'success');
     } catch (err) {
       console.error("Import failed", err);
-      alert("Import failed. Check that the files are text, Markdown, HTML, CSV or JSON.");
+      notify("Import failed. Check that the files are text, Markdown, HTML, CSV or JSON.");
     } finally {
       setIsSaving(false);
     }
@@ -348,10 +353,19 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onLogout, on
       >
         <header className="p-4 flex items-center justify-between border-b border-divider-light dark:border-divider">
           <h2 className={`text-xl font-serif font-bold ${colors.primaryText}`}>Profile</h2>
-          <button onClick={onClose} className={`p-2 rounded-full ${colors.hover} ${colors.secondaryText}`}>
+          <button onClick={onClose} aria-label="Close profile" className={`p-2 rounded-full ${colors.hover} ${colors.secondaryText}`}>
             <CloseIcon className="h-6 w-6" />
           </button>
         </header>
+
+        {notice && (
+          <p
+            role={notice.kind === 'error' ? 'alert' : 'status'}
+            className={`px-6 py-3 text-sm whitespace-pre-line ${notice.kind === 'error' ? 'bg-red-600 text-white' : 'bg-green-700 text-white'}`}
+          >
+            {notice.text}
+          </p>
+        )}
 
         <div className="p-6 space-y-6 overflow-y-auto">
           {}
